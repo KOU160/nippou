@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.github
+.husky
+.devcontainer
+docs
+*.md
+.env*
+coverage
+tsconfig.tsbuildinfo

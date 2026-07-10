@@ -16,6 +16,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run test:watch` — Vitestをwatchモードで実行(ローカル開発向け)
 - テストは `vitest.config.ts`(environment: jsdom、`resolve.tsconfigPaths: true` でNext.jsの `@/*` パスエイリアスを解決)と `vitest.setup.ts`(`@testing-library/jest-dom` のマッチャー登録)で構成。テストファイルは対象ファイルと同じディレクトリに `*.test.ts` / `*.test.tsx` として配置する(例: `app/page.test.tsx`)
 - pre-commitフックはHusky(`.husky/pre-commit`)+ lint-staged(`package.json` の `lint-staged` フィールド)で構成。ステージされた `*.{js,jsx,ts,tsx}` に対して `eslint --fix` を実行し、エラーがあればコミットをブロックする(warningでは止まらない)。`npm install` 時に `prepare` スクリプトが `.husky/` を有効化する
+- `make help` でデプロイ含む主要コマンド一覧を表示できる(`Makefile` 参照)。`make docker-build` はローカルDockerビルド、`make deploy` はビルド・Artifact Registryへのpush・Cloud Runデプロイを一括実行(いずれも要 `gcloud` 認証)
+
+### CI/CD(GitHub Actions → Cloud Run)
+
+- GCPプロジェクト: `nippou-502012` / リージョン: `asia-northeast1` / Cloud Runサービス名・Artifact Registryリポジトリ名: `sales-daily-report`
+- GitHubリポジトリ: `KOU160/nippou`
+- `.github/workflows/ci-cd.yml` — `test` ジョブ(lint・`tsc --noEmit`・Vitest)は push/PR で常時実行。`deploy` ジョブは `test` 成功後、`main` へのpush時のみ実行し、Dockerイメージをビルドして Artifact Registry に push、Cloud Run にデプロイする
+- GCPへの認証は Workload Identity Federation(サービスアカウントJSONキーは使わない)。GitHub Actions Secretsに `GCP_WORKLOAD_IDENTITY_PROVIDER` と `GCP_SERVICE_ACCOUNT` の設定が必要(値は `scripts/gcp-bootstrap.sh` の実行結果として出力される)
+- `scripts/gcp-bootstrap.sh` — Artifact Registryリポジトリ・デプロイ用サービスアカウント・Workload Identity Pool/Providerを作成する初回セットアップスクリプト。ユーザー自身が `gcloud auth login` 済みの状態でローカル実行する必要がある(Claude Codeはこのプロジェクトの認証情報を持たないため代理実行できない)
+- `Dockerfile` は Next.js の `output: "standalone"`(`next.config.ts`)を前提としたマルチステージビルド。Cloud Runの `PORT` 環境変数(既定8080)をそのまま `server.js` に渡す構成
+- Prisma導入時、DBアクセスにCloud SQLやシークレットを使う場合はCloud Runの実行時サービスアカウントを別途作成し、最小権限を付与すること(現状はCloud Runのデフォルトサービスアカウントを使用)
 
 ### 使用技術と現在の構成
 
@@ -23,6 +34,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - スタイル: Tailwind CSS(`@tailwindcss/postcss`)。shadcn/ui は未初期化(`npx shadcn@latest init` は未実行)
 - テスト: Vitest + React Testing Library(`@testing-library/react` / `@testing-library/jest-dom` / `@testing-library/user-event`)+ jsdom
 - Prisma・OpenAPI(Zod)は `docs/requirements.md` 10章で指定されているが未導入
+- デプロイ: Google Cloud Run(GitHub Actions経由、詳細は上記CI/CDセクション参照)
 - Next.jsのメジャーバージョンが16系のため、生成された `AGENTS.md` に「学習データにある知識と異なる可能性があるため `node_modules/next/dist/docs/` を確認してから実装すること」という注意書きがある。実装作業の前に一読すること
 
 ## ドキュメント一式(`docs/`)
