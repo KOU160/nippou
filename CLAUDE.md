@@ -15,6 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run test` — Vitest実行(`vitest run`、単発実行・CI向け)
 - `npm run test:watch` — Vitestをwatchモードで実行(ローカル開発向け)
 - テストは `vitest.config.ts`(environment: jsdom、`resolve.tsconfigPaths: true` でNext.jsの `@/*` パスエイリアスを解決)と `vitest.setup.ts`(`@testing-library/jest-dom` のマッチャー登録)で構成。テストファイルは対象ファイルと同じディレクトリに `*.test.ts` / `*.test.tsx` として配置する(例: `app/page.test.tsx`)
+- pre-commitフックはHusky(`.husky/pre-commit`)+ lint-staged(`package.json` の `lint-staged` フィールド)で構成。ステージされた `*.{js,jsx,ts,tsx}` に対して `eslint --fix` を実行し、エラーがあればコミットをブロックする(warningでは止まらない)。`npm install` 時に `prepare` スクリプトが `.husky/` を有効化する
 
 ### 使用技術と現在の構成
 
