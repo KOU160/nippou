@@ -1,0 +1,174 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+//
+// 営業日報システム DBスキーマ定義
+// 一次情報源: docs/requirements.md 6章(ER図)。フィールド定義・列挙値・スナップショット設計等の
+// 変更は docs/requirements.md / docs/screen_definitions.md / docs/api_design.md /
+// docs/test_specification.md の整合性を保つこと(CLAUDE.md参照)。
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DailyReportStatus {
+  draft
+  submitted
+  approved
+  rejected
+
+  @@map("daily_report_status")
+}
+
+enum VisitResultStatus {
+  商談中
+  受注
+  失注
+  再訪問予定
+  情報提供のみ
+
+  @@map("visit_result_status")
+}
+
+/// 営業担当者マスタ(要件定義書 4.7節)。manager_id は自己参照FKで「現在の」上長を表す。
+model SalesPerson {
+  id           Int     @id @default(autoincrement())
+  employeeCode String  @map("employee_code")
+  name         String
+  department   String
+  position     String
+  email        String
+  managerId    Int?    @map("manager_id")
+  isActive     Boolean @default(true) @map("is_active")
+
+  manager      SalesPerson?  @relation("SalesPersonManager", fields: [managerId], references: [id])
+  subordinates SalesPerson[] @relation("SalesPersonManager")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  createdDailyReports    DailyReport[]     @relation("DailyReportAuthor")
+  managerSnapshotReports DailyReport[]     @relation("DailyReportManagerSnapshot")
+  comments               Comment[]
+  notificationLogs       NotificationLog[]
+  absences               Absence[]
+
+  @@map("sales_person")
+}
+
+/// 顧客マスタ(要件定義書 4.6節)。
+model Customer {
+  id            Int     @id @default(autoincrement())
+  name          String
+  industry      String?
+  address       String?
+  phone         String?
+  contactPerson String? @map("contact_person")
+  isActive      Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  visitRecords VisitRecord[]
+
+  @@map("customer")
+}
+
+/// 日報(要件定義書 4.1節・4.10節)。department_snapshot / manager_id_snapshot は作成時点の
+/// 部署・上長を保持し、閲覧・承認権限の判定は常にこのスナップショットに基づく(現在の
+/// SalesPerson.managerId には依存しない)。
+model DailyReport {
+  id                 Int               @id @default(autoincrement())
+  salesPersonId      Int               @map("sales_person_id")
+  reportDate         DateTime          @map("report_date") @db.Date
+  problem            String?           @db.Text
+  plan               String?           @db.Text
+  status             DailyReportStatus @default(draft)
+  departmentSnapshot String            @map("department_snapshot")
+  managerIdSnapshot  Int?              @map("manager_id_snapshot")
+  submittedAt        DateTime?         @map("submitted_at")
+  approvedAt         DateTime?         @map("approved_at")
+  rejectedAt         DateTime?         @map("rejected_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  salesPerson     SalesPerson   @relation("DailyReportAuthor", fields: [salesPersonId], references: [id])
+  managerSnapshot SalesPerson?  @relation("DailyReportManagerSnapshot", fields: [managerIdSnapshot], references: [id])
+  visitRecords    VisitRecord[]
+  comments        Comment[]
+
+  @@unique([salesPersonId, reportDate])
+  @@map("daily_report")
+}
+
+/// 訪問記録(要件定義書 4.2節)。1日報につき複数行登録可能。
+model VisitRecord {
+  id              Int               @id @default(autoincrement())
+  dailyReportId   Int               @map("daily_report_id")
+  customerId      Int               @map("customer_id")
+  visitContent    String            @map("visit_content") @db.Text
+  visitedAt       DateTime          @map("visited_at")
+  durationMinutes Int               @map("duration_minutes")
+  resultStatus    VisitResultStatus @map("result_status")
+  sortOrder       Int               @map("sort_order")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  dailyReport DailyReport @relation(fields: [dailyReportId], references: [id])
+  customer    Customer    @relation(fields: [customerId], references: [id])
+
+  @@map("visit_record")
+}
+
+/// コメント(要件定義書 4.4節・4.5節)。差戻し理由コメントは is_rejection_comment = true。
+model Comment {
+  id                 Int     @id @default(autoincrement())
+  dailyReportId      Int     @map("daily_report_id")
+  commenterId        Int     @map("commenter_id")
+  commentText        String  @map("comment_text") @db.Text
+  isRejectionComment Boolean @default(false) @map("is_rejection_comment")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  dailyReport DailyReport @relation(fields: [dailyReportId], references: [id])
+  commenter   SalesPerson @relation(fields: [commenterId], references: [id])
+
+  @@map("comment")
+}
+
+/// リマインド通知送信履歴(要件定義書 4.9節)。
+model NotificationLog {
+  id            Int      @id @default(autoincrement())
+  salesPersonId Int      @map("sales_person_id")
+  targetDate    DateTime @map("target_date") @db.Date
+  notifiedAt    DateTime @map("notified_at")
+  channel       String   @default("email")
+  status        String
+
+  salesPerson SalesPerson @relation(fields: [salesPersonId], references: [id])
+
+  @@map("notification_log")
+}
+
+/// 休職・長期休暇(要件定義書 4.11節)。DailyReportと異なりスナップショットを持たず、
+/// 管理権限は常に現在の SalesPerson.managerId に従う。
+model Absence {
+  id            Int      @id @default(autoincrement())
+  salesPersonId Int      @map("sales_person_id")
+  startDate     DateTime @map("start_date") @db.Date
+  endDate       DateTime @map("end_date") @db.Date
+  reason        String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  salesPerson SalesPerson @relation(fields: [salesPersonId], references: [id])
+
+  @@map("absence")
+}
