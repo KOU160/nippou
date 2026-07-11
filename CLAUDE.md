@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 このリポジトリは営業日報システムの設計ドキュメント(`docs/`)に加え、`docs/requirements.md` 10章の使用技術(TypeScript / Next.js App Router / shadcn+Tailwind / Prisma / Vitest)に基づき `create-next-app` で初期化したNext.jsアプリの雛形を含む。画面・API・DBスキーマの実装コードはまだない(雛形のみ)。
 
+gitリポジトリ化済み(`git init`)で、GitHubリモート `origin` は `https://github.com/KOU160/nippou.git`(デフォルトブランチ `main`)。devcontainer環境ではリポジトリの所有者がrootでユーザーがvscodeのため、初回セットアップ時に `git config --global --add safe.directory /workspaces/example5` の実行と、ローカルの `user.email`/`user.name` 設定が必要だった(コンテナが再作成されるとこの設定が失われる可能性がある点に注意)。
+
 ### ビルド/lint/テストコマンド
 
 - `npm install` — 依存関係のインストール
@@ -27,6 +29,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `scripts/gcp-bootstrap.sh` — Artifact Registryリポジトリ・デプロイ用サービスアカウント・Workload Identity Pool/Providerを作成する初回セットアップスクリプト。ユーザー自身が `gcloud auth login` 済みの状態でローカル実行する必要がある(Claude Codeはこのプロジェクトの認証情報を持たないため代理実行できない)
 - `Dockerfile` は Next.js の `output: "standalone"`(`next.config.ts`)を前提としたマルチステージビルド。Cloud Runの `PORT` 環境変数(既定8080)をそのまま `server.js` に渡す構成
 - Prisma導入時、DBアクセスにCloud SQLやシークレットを使う場合はCloud Runの実行時サービスアカウントを別途作成し、最小権限を付与すること(現状はCloud Runのデフォルトサービスアカウントを使用)
+- デプロイ済みURL(2026-07-11時点、mainへのpushのたびに同URLへ再デプロイされる): `https://sales-daily-report-485173493327.asia-northeast1.run.app`
+- **Cloud Runは `--allow-unauthenticated` で公開設定**(`.github/workflows/ci-cd.yml` の `deploy-cloudrun` ステップの `flags`)。アプリ側にまだ認証機能がないため暫定的に誰でもアクセス可能。本番相当のデータを扱う前に、アプリ側認証の実装 or Cloud Run側のアクセス制限(`--no-allow-unauthenticated` + IAP等)への切り替えを検討すること
 
 ### 使用技術と現在の構成
 
